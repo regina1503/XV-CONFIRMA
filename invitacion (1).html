@@ -1,0 +1,590 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title id="page-title">Evento — Confirmación de Asistencia</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link id="font-link" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,300;0,400;0,600;1,300;1,400&family=Jost:wght@300;400;500;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@latest/tabler-icons.min.css">
+
+  <!-- Firebase (gratis, plan Spark) -->
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+    import { getFirestore, collection, doc, getDocs, setDoc, onSnapshot, query } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+
+    const firebaseConfig = {
+      apiKey: "AIzaSyAapAuOU_uOTj1qtsF1klLOe7xP2S_kWts",
+      authDomain: "mis-xv-a.firebaseapp.com",
+      projectId: "mis-xv-a",
+      storageBucket: "mis-xv-a.firebasestorage.app",
+      messagingSenderId: "464481337448",
+      appId: "1:464481337448:web:abe5be9666429171257bdd"
+    };
+
+    const app = initializeApp(firebaseConfig);
+    const db = getFirestore(app);
+
+    window.fb = {
+      db, collection, doc, getDocs, setDoc, onSnapshot, query,
+      guestsCol: collection(db, "guests"),
+      settingsDoc: doc(db, "settings", "main"),
+      tablesCol: collection(db, "tables")
+    };
+    window.dispatchEvent(new Event('firebase-ready'));
+  </script>
+
+  <style>
+    :root {
+      --accent:#C9A84C; --accent-dark:#8B6914; --accent-light:#E8D5A3;
+      --bg:#FAF7F2; --surface:#FFFFFF; --header-bg:#1A1612;
+      --dark:#1A1612; --muted:#6B5E4E; --rose:#D4847A;
+      --font-display:'Cormorant Garamond',serif;
+      --font-body:'Jost',sans-serif;
+    }
+    *{box-sizing:border-box;margin:0;padding:0}
+    html,body{background:var(--bg);color:var(--dark);font-family:var(--font-body);overflow-x:hidden}
+    ::-webkit-scrollbar{width:6px}
+    ::-webkit-scrollbar-track{background:var(--bg)}
+    ::-webkit-scrollbar-thumb{background:var(--accent);border-radius:3px}
+    #app{min-height:100vh;padding:0 0 4rem;position:relative;z-index:10}
+    #sparkle-canvas{position:fixed;top:0;left:0;width:100%;height:100%;pointer-events:none;z-index:1}
+    .hidden{display:none !important}
+
+    .header{text-align:center;padding:3.5rem 1rem 2rem;border-bottom:.5px solid #DDD3C5;background:linear-gradient(180deg,#F5EFE4 0%,var(--bg) 100%);position:relative}
+    .header::before{content:'✦';display:block;font-size:18px;color:var(--accent);margin-bottom:.5rem;letter-spacing:12px}
+    .header h1{font-family:var(--font-display);font-size:40px;font-weight:300;letter-spacing:3px;color:var(--dark);line-height:1.2}
+    .header h1 em{font-style:italic;color:var(--accent-dark);font-weight:400}
+    .header .subtitle{font-size:12px;letter-spacing:4px;text-transform:uppercase;color:var(--muted);margin-top:8px}
+    .header .event-date{font-family:var(--font-display);font-size:16px;color:var(--muted);margin-top:10px;font-style:italic}
+    .ornament{text-align:center;color:var(--accent-light);font-size:14px;letter-spacing:8px;margin:1.5rem 0}
+
+    .screen{display:none;padding:1.5rem 1.25rem}
+    .screen.active{display:block;animation:fadeIn .45s ease-out}
+    @keyframes fadeIn{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:translateY(0)}}
+
+    .search-section{max-width:500px;margin:0 auto}
+    .search-label{font-family:var(--font-display);font-size:24px;font-weight:300;text-align:center;color:var(--dark);margin-bottom:.4rem}
+    .search-hint{font-size:13px;text-align:center;color:var(--muted);margin-bottom:1.5rem;font-weight:300}
+    .search-box{position:relative;margin-bottom:1rem}
+    .search-box input{width:100%;padding:14px 16px 14px 44px;border:.5px solid #C8BAA6;border-radius:4px;font-family:var(--font-body);font-size:15px;background:var(--surface);color:var(--dark);outline:none;transition:border-color .2s,box-shadow .2s}
+    .search-box input:focus{border-color:var(--accent);box-shadow:0 0 8px rgba(201,168,76,.15)}
+    .search-box i{position:absolute;left:16px;top:50%;transform:translateY(-50%);color:var(--muted);font-size:18px}
+    .results-list{list-style:none;background:var(--surface);border:.5px solid #C8BAA6;border-radius:4px;overflow:hidden;max-height:280px;overflow-y:auto;box-shadow:0 4px 12px rgba(0,0,0,.05)}
+    .results-list li{padding:14px 18px;border-bottom:.5px solid #EDE5D8;cursor:pointer;display:flex;align-items:center;justify-content:space-between;transition:background .15s}
+    .results-list li:last-child{border-bottom:none}
+    .results-list li:hover{background:#FAF5EC}
+    .guest-name{font-size:15px;color:var(--dark);font-weight:500}
+    .no-results{padding:2.5rem 1rem;text-align:center;color:var(--muted);font-size:14px;font-style:italic}
+    .loading-msg{padding:2.5rem 1rem;text-align:center;color:var(--muted);font-size:14px;font-style:italic}
+
+    .confirm-card{max-width:460px;margin:0 auto;background:var(--surface);border:.5px solid #C8BAA6;border-radius:6px;overflow:hidden;box-shadow:0 4px 20px rgba(0,0,0,.04)}
+    .confirm-header{background:var(--header-bg);padding:1.75rem;text-align:center}
+    .confirm-header .guest-label{font-size:11px;letter-spacing:3px;text-transform:uppercase;color:var(--accent-light);margin-bottom:6px}
+    .confirm-header .guest-full-name{font-family:var(--font-display);font-size:28px;font-weight:300;color:white;letter-spacing:1px}
+    .confirm-body{padding:1.75rem}
+    .confirm-question{font-family:var(--font-display);font-size:22px;font-weight:300;text-align:center;color:var(--dark);margin-bottom:1.5rem}
+    .confirm-buttons{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:1.5rem}
+    .btn-confirm{padding:14px;border:.5px solid #C8BAA6;border-radius:4px;font-family:var(--font-body);font-size:14px;font-weight:500;cursor:pointer;transition:all .2s;letter-spacing:1px;background:var(--surface);color:var(--dark);display:flex;align-items:center;justify-content:center;gap:8px}
+    .btn-yes{border-color:#8BA86B;color:#3A6B20}
+    .btn-no{border-color:#C4958E;color:#8B2020}
+    .btn-yes:hover,.btn-yes.selected{background:#8BA86B;color:white;border-color:#8BA86B;box-shadow:0 4px 10px rgba(139,168,107,.25)}
+    .btn-no:hover,.btn-no.selected{background:var(--rose);color:white;border-color:var(--rose);box-shadow:0 4px 10px rgba(212,132,122,.25)}
+    .field-label{font-size:11px;letter-spacing:1.5px;text-transform:uppercase;color:var(--muted);margin-bottom:6px;display:block;font-weight:500}
+    .guests-count{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:1rem}
+    .form-select,.form-input{width:100%;padding:12px 14px;border:.5px solid #C8BAA6;border-radius:4px;font-family:var(--font-body);font-size:14px;background:var(--surface);color:var(--dark);outline:none;transition:border-color .2s}
+    .form-select:focus,.form-input:focus{border-color:var(--accent)}
+    .btn-submit{width:100%;padding:15px;background:var(--dark);color:white;border:none;border-radius:4px;font-family:var(--font-body);font-size:13px;letter-spacing:3px;text-transform:uppercase;cursor:pointer;margin-top:1.25rem;transition:background .2s,transform .1s;font-weight:500}
+    .btn-submit:hover{background:#2D2620}
+    .btn-submit:active{transform:scale(.99)}
+    .btn-submit:disabled{opacity:.5;pointer-events:none}
+    .btn-back{background:none;border:none;color:var(--muted);font-family:var(--font-body);font-size:13px;cursor:pointer;display:flex;align-items:center;gap:6px;padding:0;margin-bottom:1.5rem;transition:color .15s}
+    .btn-back:hover{color:var(--dark)}
+
+    .qr-card{max-width:420px;margin:0 auto;text-align:center}
+    .qr-success{display:flex;align-items:center;justify-content:center;gap:8px;background:#EAF3DE;border-radius:4px;padding:12px 18px;margin-bottom:1.5rem;font-size:14px;color:#3A6B20;font-weight:500;border:.5px solid rgba(58,107,32,.15)}
+    .qr-wrapper{background:var(--surface);border:.5px solid #C8BAA6;border-radius:6px;padding:1.75rem;margin-bottom:1.5rem;box-shadow:0 4px 15px rgba(0,0,0,.03)}
+    .qr-name{font-family:var(--font-display);font-size:26px;font-weight:300;color:var(--dark);margin-bottom:4px}
+    .qr-event-name{font-size:12px;letter-spacing:2px;text-transform:uppercase;color:var(--muted);margin-bottom:1.5rem;font-weight:400}
+    .qr-detail{font-size:13px;color:var(--muted);display:flex;justify-content:space-between;padding:8px 0;border-top:.5px solid #EDE5D8}
+    .qr-detail span:last-child{color:var(--dark);font-weight:500}
+    #qr-container{width:200px;height:200px;margin:0 auto 1.5rem;display:flex;align-items:center;justify-content:center;background:#fff;border-radius:4px}
+    #qr-container img,#qr-container canvas{max-width:100%;max-height:100%;display:block}
+    .download-btn{width:100%;padding:14px;background:var(--accent-dark);color:white;border:none;border-radius:4px;font-family:var(--font-body);font-size:13px;letter-spacing:2px;text-transform:uppercase;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:8px;transition:filter .2s,transform .15s;font-weight:500}
+    .download-btn:hover{filter:brightness(.85)}
+    .hint-save{font-size:12px;color:var(--muted);margin-top:12px;font-style:italic}
+
+    .declined-card{max-width:400px;margin:0 auto;text-align:center;padding:3rem 1.5rem;background:var(--surface);border:.5px solid #C8BAA6;border-radius:6px}
+    .declined-icon{font-size:44px;color:#C4958E;margin-bottom:1.25rem}
+    .declined-title{font-family:var(--font-display);font-size:28px;font-weight:300;color:var(--dark);margin-bottom:10px}
+    .declined-msg{font-size:14px;color:var(--muted);line-height:1.6;margin-bottom:1.5rem}
+
+    #toast{position:fixed;bottom:24px;right:24px;z-index:10000;transform:translateY(100px);opacity:0;transition:all .35s cubic-bezier(.175,.885,.32,1.275);background:#1A1612;color:white;padding:12px 20px;border-radius:6px;box-shadow:0 10px 25px rgba(0,0,0,.15);border:1px solid rgba(201,168,76,.3);display:flex;align-items:center;gap:10px;font-size:13px;pointer-events:none}
+    #toast.show{transform:translateY(0);opacity:1}
+    #toast i{color:var(--accent-light);font-size:18px}
+  </style>
+</head>
+<body>
+<canvas id="sparkle-canvas"></canvas>
+<div id="app">
+
+  <div class="header">
+    <h1 id="header-title"><em>Evento</em></h1>
+    <p class="subtitle" id="header-subtitle">Confirmación de asistencia</p>
+    <p class="event-date" id="header-date">Fecha por definir</p>
+  </div>
+  <div class="ornament">· · ✦ · ·</div>
+
+  <!-- SCREEN 1: SEARCH -->
+  <div id="screen-search" class="screen active">
+    <div class="search-section">
+      <p class="search-label">Busca tu nombre</p>
+      <p class="search-hint">Escribe al menos 3 letras para encontrar tu invitación</p>
+      <div class="search-box">
+        <i class="ti ti-search"></i>
+        <input type="text" id="search-input" placeholder="Ej. María García..." autocomplete="off"/>
+      </div>
+      <ul class="results-list" id="results-list" style="display:none"></ul>
+    </div>
+  </div>
+
+  <!-- SCREEN 2: CONFIRM -->
+  <div id="screen-confirm" class="screen">
+    <div class="confirm-card">
+      <div class="confirm-header">
+        <p class="guest-label">Invitado</p>
+        <p class="guest-full-name" id="cf-name">—</p>
+      </div>
+      <div class="confirm-body">
+        <button class="btn-back" onclick="showScreen('search')"><i class="ti ti-arrow-left"></i> Volver</button>
+        <p class="confirm-question">¿Confirmas tu asistencia?</p>
+        <div class="confirm-buttons">
+          <button class="btn-confirm btn-yes" id="btn-yes" onclick="selectAttending(true)"><i class="ti ti-check"></i> Sí, asistiré</button>
+          <button class="btn-confirm btn-no" id="btn-no" onclick="selectAttending(false)"><i class="ti ti-x"></i> No podré ir</button>
+        </div>
+        <div id="pases-badge" class="hidden mb-4 p-3 rounded-md text-center text-sm font-medium flex items-center justify-center gap-2" style="background:#FAF5EC;border:.5px solid #E8D5A3;color:#8B6914;">
+          <i class="ti ti-ticket"></i>
+          <span>Tienes <strong id="pases-limite">0</strong> pases asignados</span>
+        </div>
+        <div id="yes-fields" style="display:none">
+          <div id="adult-kid-fields">
+            <div class="guests-count">
+              <div>
+                <label class="field-label">Adultos</label>
+                <select id="adults-count" class="form-select" onchange="validatePassLimit()"></select>
+              </div>
+              <div>
+                <label class="field-label">Niños</label>
+                <select id="kids-count" class="form-select" onchange="validatePassLimit()"></select>
+              </div>
+            </div>
+          </div>
+          <div id="general-passes-field" style="display:none">
+            <label class="field-label">Número de personas</label>
+            <select id="general-count" class="form-select" onchange="validatePassLimitGeneral()"></select>
+            <div style="height:12px"></div>
+          </div>
+          <div>
+            <label class="field-label">Restricción alimentaria (opcional)</label>
+            <input type="text" id="dietary" class="form-input" placeholder="Ej. vegetariano, sin gluten..."/>
+          </div>
+          <div id="limit-warning" class="hidden mt-3 p-2 rounded text-xs text-center font-medium" style="background:#F5E0E0;border:.5px solid #C4958E;color:#8B2020;">
+            El total excede tus pases asignados.
+          </div>
+        </div>
+        <button class="btn-submit" id="btn-submit" onclick="submitConfirmation()" style="display:none">Confirmar Respuesta</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- SCREEN 3: QR -->
+  <div id="screen-qr" class="screen">
+    <div class="qr-card">
+      <div class="qr-success"><i class="ti ti-circle-check-filled"></i> ¡Asistencia confirmada!</div>
+      <div class="qr-wrapper">
+        <p class="qr-name" id="qr-name">—</p>
+        <p class="qr-event-name" id="qr-event-label">Evento</p>
+        <div id="qr-container"></div>
+        <div class="qr-detail"><span>Mesa asignada</span><span id="qr-table-info">—</span></div>
+        <div class="qr-detail"><span>Pases confirmados</span><span id="qr-pax">—</span></div>
+        <div class="qr-detail"><span>Código de acceso</span><span id="qr-code-text" style="font-family:monospace;font-weight:600;color:var(--accent-dark)">—</span></div>
+      </div>
+      <button class="download-btn" onclick="downloadQR()"><i class="ti ti-download"></i> Descargar Pase Digital</button>
+      <p class="hint-save">Guarda esta imagen para presentarla en la entrada</p>
+      <button style="margin-top:1.5rem;font-size:12px;color:var(--muted);background:none;border:none;cursor:pointer;text-decoration:underline;display:block;margin-left:auto;margin-right:auto" onclick="showScreen('search')">Volver al Inicio</button>
+    </div>
+  </div>
+
+  <!-- SCREEN 4: DECLINED -->
+  <div id="screen-declined" class="screen">
+    <div class="declined-card">
+      <div class="declined-icon"><i class="ti ti-heart-off"></i></div>
+      <p class="declined-title">Lamentamos que no puedas ir</p>
+      <p class="declined-msg">Hemos registrado tu respuesta. ¡Te extrañaremos y agradecemos tu oportuna respuesta!</p>
+      <button class="btn-submit" onclick="showScreen('search')">Volver al Buscador</button>
+    </div>
+  </div>
+
+</div><!-- /app -->
+
+<div id="toast"><i class="ti ti-circle-check" id="toast-icon"></i><span id="toast-text">OK</span></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<script>
+/* ══════════════════════════════════════════════════════════
+   ESTADO LOCAL
+══════════════════════════════════════════════════════════ */
+let guests=[], selectedGuest=null, attending=null;
+let qrCodeInstance=null, fbReady=false;
+let settings = {
+  eventType:'boda', eventName:'', person1:'', person2:'', eventDate:'', eventTime:'',
+  passType:'adultokid',
+  theme:{accent:'#C9A84C',accentDark:'#8B6914',accentLight:'#E8D5A3',bg:'#FAF7F2',header:'#1A1612',surface:'#FFFFFF'},
+  fontDisplay:'Cormorant Garamond', fontBody:'Jost'
+};
+
+const FONT_PAIRS = {
+  'Cormorant Garamond': 'https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,300;0,400;0,600;1,300;1,400&display=swap',
+  'Playfair Display':   'https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,400;0,700;1,400&display=swap',
+  'Great Vibes':        'https://fonts.googleapis.com/css2?family=Great+Vibes&display=swap',
+  'Lora':               'https://fonts.googleapis.com/css2?family=Lora:ital,wght@0,400;0,600;1,400&display=swap',
+  'Cinzel':             'https://fonts.googleapis.com/css2?family=Cinzel:wght@400;600&display=swap',
+  'Jost':               'https://fonts.googleapis.com/css2?family=Jost:wght@300;400;500;600&display=swap',
+  'Inter':              'https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&display=swap',
+  'Raleway':            'https://fonts.googleapis.com/css2?family=Raleway:wght@300;400;500;600&display=swap',
+  'Nunito':             'https://fonts.googleapis.com/css2?family=Nunito:wght@300;400;500;600&display=swap',
+  'Montserrat':         'https://fonts.googleapis.com/css2?family=Montserrat:wght@300;400;500;600&display=swap',
+};
+
+/* ══════════════════════════════════════════════════════════
+   FIREBASE: cargar datos en tiempo real
+══════════════════════════════════════════════════════════ */
+window.addEventListener('firebase-ready', initFirebaseSync);
+setTimeout(()=>{ if(!fbReady && window.fb) initFirebaseSync(); }, 800);
+
+function initFirebaseSync(){
+  if(fbReady || !window.fb) return;
+  fbReady = true;
+  const { onSnapshot, guestsCol, settingsDoc } = window.fb;
+
+  onSnapshot(guestsCol, (snap)=>{
+    guests = snap.docs.map(d=>({id:d.id, ...d.data()}));
+    const q = document.getElementById('search-input').value.toLowerCase().trim();
+    if(q.length>=3) runSearch(q);
+  }, (err)=>{ console.error('Firestore guests error', err); showConnectionError(); });
+
+  onSnapshot(settingsDoc, (snap)=>{
+    if(snap.exists()){
+      settings = {...settings, ...snap.data()};
+      applySettings();
+    }
+  }, (err)=>{ console.error('Firestore settings error', err); });
+}
+
+function showConnectionError(){
+  const list=document.getElementById('results-list');
+  list.style.display='block';
+  list.innerHTML='<div class="no-results">No se pudo conectar con la base de datos. Revisa tu configuración de Firebase.</div>';
+}
+
+/* ══════════════════════════════════════════════════════════
+   APLICAR AJUSTES VISUALES (este archivo NO tiene panel admin)
+══════════════════════════════════════════════════════════ */
+function applySettings(){
+  const t=settings.theme||{};
+  applyThemeColors(t);
+  loadFont(settings.fontDisplay);
+  loadFont(settings.fontBody);
+  document.documentElement.style.setProperty('--font-display',"'"+settings.fontDisplay+"',serif");
+  document.documentElement.style.setProperty('--font-body',"'"+settings.fontBody+"',sans-serif");
+
+  const p1=settings.person1||'', p2=settings.person2||'';
+  let titleHTML='';
+  if(p1&&p2) titleHTML=`<em>${p1}</em> &amp; <em>${p2}</em>`;
+  else if(p1) titleHTML=`<em>${p1}</em>`;
+  else titleHTML=`<em>${getEventTypeName(settings.eventType||'otro')}</em>`;
+  document.getElementById('header-title').innerHTML=titleHTML;
+
+  const evName=settings.eventName||getEventTypeName(settings.eventType);
+  document.getElementById('header-subtitle').textContent=evName?`Confirmación · ${evName}`:'Confirmación de asistencia';
+  let dateStr=settings.eventDate||'';
+  if(settings.eventTime) dateStr+=(dateStr?' · ':'')+settings.eventTime;
+  document.getElementById('header-date').textContent=dateStr||'Fecha por definir';
+  document.getElementById('qr-event-label').textContent=evName+' · '+(settings.eventDate||'');
+  document.title=evName?`${evName} — Confirmación`:'Evento — Confirmación';
+}
+
+function getEventTypeName(type){
+  const m={boda:'Boda',xv:'XV Años',cumpleanos:'Cumpleaños',bautizo:'Bautizo',graduacion:'Graduación',corporativo:'Evento Corporativo',otro:'Evento'};
+  return m[type]||'Evento';
+}
+
+function updatePassTypeUI(){
+  const type=settings.passType||'adultokid';
+  document.getElementById('adult-kid-fields').style.display = type==='adultokid' ? 'block':'none';
+  document.getElementById('general-passes-field').style.display = type==='general' ? 'block':'none';
+}
+
+function loadFont(name){
+  if(!name || FONT_PAIRS[name]===undefined) return;
+  const existing=document.querySelector(`link[data-font="${name}"]`);
+  if(existing) return;
+  const link=document.createElement('link');
+  link.rel='stylesheet'; link.href=FONT_PAIRS[name]; link.setAttribute('data-font',name);
+  document.head.appendChild(link);
+}
+
+function applyThemeColors(t){
+  const r=document.documentElement;
+  if(!t.accent) return;
+  r.style.setProperty('--accent',t.accent);
+  r.style.setProperty('--accent-dark',t.accentDark||t.accent);
+  r.style.setProperty('--accent-light',t.accentLight||t.accent);
+  r.style.setProperty('--bg',t.bg||'#FAF7F2');
+  r.style.setProperty('--header-bg',t.header||'#1A1612');
+  r.style.setProperty('--surface',t.surface||'#FFFFFF');
+  r.style.setProperty('--dark',t.header||'#1A1612');
+}
+
+/* ══════════════════════════════════════════════════════════
+   PANTALLAS Y BÚSQUEDA
+══════════════════════════════════════════════════════════ */
+function showScreen(id){
+  document.querySelectorAll('.screen').forEach(s=>s.classList.remove('active'));
+  document.getElementById('screen-'+id).classList.add('active');
+  if(id==='search'){ document.getElementById('search-input').value=''; document.getElementById('results-list').style.display='none'; attending=null; }
+}
+
+document.getElementById('search-input').addEventListener('input',()=>{
+  const q=document.getElementById('search-input').value.toLowerCase().trim();
+  if(q.length<3){ document.getElementById('results-list').style.display='none'; return; }
+  runSearch(q);
+});
+
+function runSearch(q){
+  const list=document.getElementById('results-list');
+  if(!fbReady){
+    list.style.display='block';
+    list.innerHTML='<div class="loading-msg">Conectando...</div>';
+    return;
+  }
+  const matches=guests.filter(g=>g.name && g.name.toLowerCase().includes(q) && g.status==='pending');
+  if(!matches.length){ list.style.display='block'; list.innerHTML='<div class="no-results">No se encontró ningún invitado pendiente</div>'; return; }
+  list.style.display='block';
+  list.innerHTML=matches.map(g=>`<li onclick="selectGuest('${g.id}')"><span class="guest-name">${escapeHTML(g.name)}</span><i class="ti ti-chevron-right" style="color:var(--accent);font-size:16px"></i></li>`).join('');
+}
+
+function escapeHTML(s){ const d=document.createElement('div'); d.textContent=s; return d.innerHTML; }
+
+function selectGuest(id){
+  selectedGuest=guests.find(g=>g.id===id);
+  if(!selectedGuest) return;
+  document.getElementById('cf-name').textContent=selectedGuest.name;
+  document.getElementById('btn-yes').classList.remove('selected');
+  document.getElementById('btn-no').classList.remove('selected');
+  document.getElementById('yes-fields').style.display='none';
+  document.getElementById('btn-submit').style.display='none';
+  document.getElementById('dietary').value=selectedGuest.dietary||'';
+  document.getElementById('pases-badge').classList.add('hidden');
+  attending=null;
+
+  const limit=selectedGuest.allowedPasses||2;
+  const aS=document.getElementById('adults-count');
+  const kS=document.getElementById('kids-count');
+  const gS=document.getElementById('general-count');
+  aS.innerHTML=''; kS.innerHTML=''; gS.innerHTML='';
+  for(let i=1;i<=limit;i++) aS.innerHTML+=`<option value="${i}">${i} adulto${i>1?'s':''}</option>`;
+  for(let i=0;i<=limit;i++) kS.innerHTML+=`<option value="${i}" ${i===0?'selected':''}>${i===0?'Sin niños':`${i} niño${i>1?'s':''}`}</option>`;
+  for(let i=1;i<=limit;i++) gS.innerHTML+=`<option value="${i}">${i} persona${i>1?'s':''}</option>`;
+  aS.value=Math.min(limit,2);
+
+  showScreen('confirm');
+}
+
+function selectAttending(val){
+  attending=val;
+  document.getElementById('btn-yes').classList.toggle('selected',val);
+  document.getElementById('btn-no').classList.toggle('selected',!val);
+  document.getElementById('yes-fields').style.display=val?'block':'none';
+  document.getElementById('pases-badge').classList.toggle('hidden',!val);
+  document.getElementById('pases-limite').textContent=selectedGuest?selectedGuest.allowedPasses:0;
+  document.getElementById('btn-submit').style.display='block';
+  updatePassTypeUI();
+}
+
+function validatePassLimit(){
+  const limit=selectedGuest?selectedGuest.allowedPasses:2;
+  const adults=parseInt(document.getElementById('adults-count').value)||1;
+  const kids=parseInt(document.getElementById('kids-count').value)||0;
+  const total=adults+kids;
+  const w=document.getElementById('limit-warning');
+  const s=document.getElementById('btn-submit');
+  if(total>limit){ w.classList.remove('hidden'); s.disabled=true; }
+  else{ w.classList.add('hidden'); s.disabled=false; }
+}
+
+function validatePassLimitGeneral(){
+  const limit=selectedGuest?selectedGuest.allowedPasses:2;
+  const total=parseInt(document.getElementById('general-count').value)||1;
+  const w=document.getElementById('limit-warning');
+  const s=document.getElementById('btn-submit');
+  if(total>limit){ w.classList.remove('hidden'); s.disabled=true; }
+  else{ w.classList.add('hidden'); s.disabled=false; }
+}
+
+async function submitConfirmation(){
+  if(!selectedGuest||attending===null) return;
+  if(!window.fb){ showToast('Sin conexión a la base de datos','ti-alert-circle'); return; }
+  const { setDoc, doc, db } = window.fb;
+  const ref = doc(db,'guests',selectedGuest.id);
+
+  if(attending){
+    const passType=settings.passType||'adultokid';
+    let adults,kids,total;
+    if(passType==='adultokid'){
+      adults=parseInt(document.getElementById('adults-count').value)||1;
+      kids=parseInt(document.getElementById('kids-count').value)||0;
+      total=adults+kids;
+    } else {
+      total=parseInt(document.getElementById('general-count').value)||1;
+      adults=total; kids=0;
+    }
+    if(total>selectedGuest.allowedPasses){ showToast('Excediste el número de pases','ti-alert-circle'); return; }
+    const dietary=document.getElementById('dietary').value.trim();
+    const updated={...selectedGuest,status:'confirmed',pax:total,dietary,adults,kids};
+    delete updated.id;
+    try{
+      await setDoc(ref, updated, {merge:true});
+      selectedGuest={...selectedGuest,...updated};
+      showQR();
+      showToast('¡Asistencia confirmada!','ti-circle-check');
+    }catch(e){ console.error(e); showToast('Error al guardar. Intenta de nuevo.','ti-alert-circle'); }
+  } else {
+    const updated={...selectedGuest,status:'declined',pax:0,adults:0,kids:0,dietary:'',checkedIn:false};
+    delete updated.id;
+    try{
+      await setDoc(ref, updated, {merge:true});
+      showScreen('declined');
+      showToast('Respuesta registrada','ti-heart-off');
+    }catch(e){ console.error(e); showToast('Error al guardar. Intenta de nuevo.','ti-alert-circle'); }
+  }
+}
+
+/* ══════════════════════════════════════════════════════════
+   QR
+══════════════════════════════════════════════════════════ */
+function showQR(){
+  showScreen('qr');
+  document.getElementById('qr-name').textContent=selectedGuest.name;
+  document.getElementById('qr-event-label').textContent=(settings.eventName||getEventTypeName(settings.eventType))+' · '+(settings.eventDate||'');
+  document.getElementById('qr-table-info').textContent=selectedGuest.table||'Sin Mesa';
+  const paxTxt=(settings.passType==='general')
+    ? `${selectedGuest.pax} pase${selectedGuest.pax>1?'s':''}`
+    : `${selectedGuest.adults} adulto${selectedGuest.adults>1?'s':''}${selectedGuest.kids>0?` + ${selectedGuest.kids} niño${selectedGuest.kids>1?'s':''}`:''}`;
+  document.getElementById('qr-pax').textContent=paxTxt;
+  const code=selectedGuest.id.toUpperCase()+'-'+Date.now().toString(36).toUpperCase().slice(-4);
+  document.getElementById('qr-code-text').textContent=code;
+  selectedGuest.qrCode=code;
+
+  if(window.fb){
+    const { setDoc, doc, db } = window.fb;
+    setDoc(doc(db,'guests',selectedGuest.id), {qrCode:code}, {merge:true}).catch(()=>{});
+  }
+
+  const qrContainer=document.getElementById('qr-container');
+  qrContainer.innerHTML='';
+  const qrData=JSON.stringify({id:selectedGuest.id,name:selectedGuest.name,table:selectedGuest.table,pax:selectedGuest.pax,code,event:settings.eventName||''});
+
+  setTimeout(()=>{
+    try{
+      qrCodeInstance=new QRCode(qrContainer,{text:qrData,width:180,height:180,colorDark:'#1A1612',colorLight:'#FFFFFF',correctLevel:QRCode.CorrectLevel.M});
+    }catch(e){
+      qrContainer.innerHTML=`<div style="width:180px;height:180px;display:flex;align-items:center;justify-content:center;font-size:11px;color:#8B2020;text-align:center;padding:8px;border:1px solid #C4958E;border-radius:4px">Error al generar QR<br><code style="font-size:12px;margin-top:4px;display:block">${code}</code></div>`;
+    }
+  },100);
+}
+
+function downloadQR(){
+  const qrContainer=document.getElementById('qr-container');
+  const qrCanvas=qrContainer.querySelector('canvas');
+  const qrImg=qrContainer.querySelector('img');
+  if(!qrCanvas && !qrImg){ showToast('QR no disponible aún, espera un momento','ti-alert-circle'); return; }
+
+  const off=document.createElement('canvas');
+  off.width=340; off.height=420;
+  const ctx=off.getContext('2d');
+  const t=settings.theme||{};
+
+  ctx.fillStyle=t.bg||'#FAF7F2'; ctx.fillRect(0,0,340,420);
+  ctx.strokeStyle=t.accent||'#C9A84C'; ctx.lineWidth=1; ctx.strokeRect(10,10,320,400);
+  ctx.strokeStyle=t.accentLight||'#E8D5A3'; ctx.lineWidth=2; ctx.strokeRect(14,14,312,392);
+
+  ctx.fillStyle=t.accentDark||'#8B6914'; ctx.font='bold 11px sans-serif'; ctx.textAlign='center';
+  ctx.fillText((settings.eventName||getEventTypeName(settings.eventType)).toUpperCase(),170,42);
+
+  ctx.fillStyle=t.header||'#1A1612'; ctx.font='300 22px Georgia,serif';
+  ctx.fillText(selectedGuest.name,170,78);
+
+  ctx.fillStyle='#6B5E4E'; ctx.font='300 13px sans-serif';
+  ctx.fillText((selectedGuest.table||'Sin Mesa')+' · '+(settings.eventDate||''),170,102);
+
+  const finish=()=>{
+    ctx.strokeStyle=t.accentLight||'#E8D5A3';
+    ctx.beginPath(); ctx.moveTo(30,318); ctx.lineTo(310,318); ctx.stroke();
+    ctx.fillStyle='#6B5E4E'; ctx.font='12px sans-serif';
+    ctx.fillText('Pases: '+selectedGuest.pax+' | Código: '+document.getElementById('qr-code-text').textContent,170,342);
+    ctx.fillStyle=t.accentDark||'#8B6914'; ctx.font='italic 11px Georgia,serif';
+    ctx.fillText('Presentar en recepción del evento',170,372);
+    const link=document.createElement('a');
+    link.download='pase-'+selectedGuest.id+'.png';
+    link.href=off.toDataURL('image/png');
+    link.click();
+    showToast('Pase descargado','ti-download');
+  };
+
+  if(qrCanvas){ ctx.drawImage(qrCanvas,80,118,180,180); finish(); }
+  else if(qrImg){
+    const tmp=new Image(); tmp.crossOrigin='anonymous';
+    tmp.onload=()=>{ ctx.drawImage(tmp,80,118,180,180); finish(); };
+    tmp.onerror=()=>{ showToast('Error al cargar QR para descargar','ti-alert-circle'); };
+    tmp.src=qrImg.src;
+  }
+}
+
+/* ══════════════════════════════════════════════════════════
+   TOAST & SPARKLES
+══════════════════════════════════════════════════════════ */
+function showToast(text,icon='ti-circle-check'){
+  document.getElementById('toast-text').textContent=text;
+  document.getElementById('toast-icon').className='ti '+icon;
+  const t=document.getElementById('toast'); t.classList.add('show'); setTimeout(()=>t.classList.remove('show'),3500);
+}
+
+function hexToRgb(hex){ hex=hex.replace('#',''); if(hex.length===3) hex=hex.split('').map(c=>c+c).join(''); return [parseInt(hex.slice(0,2),16),parseInt(hex.slice(2,4),16),parseInt(hex.slice(4,6),16)].join(','); }
+
+function initSparkles(){
+  const canvas=document.getElementById('sparkle-canvas');
+  const ctx=canvas.getContext('2d');
+  function resize(){ canvas.width=window.innerWidth; canvas.height=window.innerHeight; }
+  window.addEventListener('resize',resize); resize();
+  class Sparkle{
+    constructor(){ this.reset(); }
+    reset(){ this.x=Math.random()*canvas.width; this.y=canvas.height+10; this.size=Math.random()*2+.5; this.speedX=Math.random()*.4-.2; this.speedY=Math.random()*.4+.2; this.opacity=Math.random()*.5+.1; this.fade=Math.random()*.01+.002; }
+    update(){ this.x+=this.speedX; this.y-=this.speedY; this.opacity-=this.fade; if(this.opacity<=0||this.y<0) this.reset(); }
+    draw(){
+      const acc=getComputedStyle(document.documentElement).getPropertyValue('--accent').trim()||'#C9A84C';
+      ctx.beginPath(); ctx.arc(this.x,this.y,this.size,0,Math.PI*2);
+      try{ ctx.fillStyle=`rgba(${hexToRgb(acc)},${this.opacity})`; }catch(e){ ctx.fillStyle=`rgba(201,168,76,${this.opacity})`; }
+      ctx.fill();
+    }
+  }
+  const particles=Array.from({length:35},()=>new Sparkle());
+  (function animate(){ ctx.clearRect(0,0,canvas.width,canvas.height); particles.forEach(p=>{ p.update(); p.draw(); }); requestAnimationFrame(animate); })();
+}
+
+initSparkles();
+applySettings();
+</script>
+</body>
+</html>

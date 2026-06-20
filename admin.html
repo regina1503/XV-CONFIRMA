@@ -1,0 +1,927 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Panel de Administración — Evento</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,300;0,400;0,600;1,300;1,400&family=Jost:wght@300;400;500;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@latest/tabler-icons.min.css">
+  <script src="https://unpkg.com/html5-qrcode" type="text/javascript"></script>
+
+  <!-- Firebase (gratis, plan Spark) -->
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+    import { getFirestore, collection, doc, getDocs, setDoc, deleteDoc, onSnapshot, query } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+
+    const firebaseConfig = {
+      apiKey: "AIzaSyAapAuOU_uOTj1qtsF1klLOe7xP2S_kWts",
+      authDomain: "mis-xv-a.firebaseapp.com",
+      projectId: "mis-xv-a",
+      storageBucket: "mis-xv-a.firebasestorage.app",
+      messagingSenderId: "464481337448",
+      appId: "1:464481337448:web:abe5be9666429171257bdd"
+    };
+
+    const app = initializeApp(firebaseConfig);
+    const db = getFirestore(app);
+
+    window.fb = {
+      db, collection, doc, getDocs, setDoc, deleteDoc, onSnapshot, query,
+      guestsCol: collection(db, "guests"),
+      settingsDoc: doc(db, "settings", "main"),
+      tablesCol: collection(db, "tables")
+    };
+    window.dispatchEvent(new Event('firebase-ready'));
+  </script>
+
+  <style>
+    :root {
+      --accent:#C9A84C; --accent-dark:#8B6914; --accent-light:#E8D5A3;
+      --bg:#FAF7F2; --surface:#FFFFFF; --header-bg:#1A1612;
+      --dark:#1A1612; --muted:#6B5E4E; --rose:#D4847A;
+      --font-display:'Cormorant Garamond',serif;
+      --font-body:'Jost',sans-serif;
+    }
+    *{box-sizing:border-box;margin:0;padding:0}
+    html,body{background:var(--bg);color:var(--dark);font-family:var(--font-body);overflow-x:hidden}
+    ::-webkit-scrollbar{width:6px}
+    ::-webkit-scrollbar-track{background:var(--bg)}
+    ::-webkit-scrollbar-thumb{background:var(--accent);border-radius:3px}
+    .hidden{display:none !important}
+    #app{min-height:100vh;padding:0 0 5rem;max-width:1000px;margin:0 auto}
+
+    .header{text-align:center;padding:2.5rem 1rem 1.5rem;border-bottom:.5px solid #DDD3C5;background:linear-gradient(180deg,#F5EFE4 0%,var(--bg) 100%)}
+    .header h1{font-family:var(--font-display);font-size:32px;font-weight:300;letter-spacing:2px;color:var(--dark)}
+    .header h1 em{font-style:italic;color:var(--accent-dark);font-weight:400}
+    .header .subtitle{font-size:11px;letter-spacing:3px;text-transform:uppercase;color:var(--muted);margin-top:6px}
+
+    .top-actions{display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px;padding:1.25rem 1rem 0}
+    .btn-top{font-size:12px;color:white;padding:8px 16px;border-radius:4px;border:none;cursor:pointer;display:flex;align-items:center;gap:6px;font-family:var(--font-body);font-weight:500}
+    .btn-scan{background:var(--accent-dark)}
+    .btn-logout{background:var(--dark)}
+
+    #qr-scanner-container{display:none;background:#FAF7F2;border:1px dashed var(--accent);border-radius:6px;padding:1rem;margin:1rem;text-align:center}
+
+    .admin-panel-box{background:var(--surface);border:.5px solid #C8BAA6;border-radius:6px;overflow:hidden;margin:1.5rem 1rem;box-shadow:0 4px 15px rgba(0,0,0,.03)}
+    .admin-head{background:#F5EFE4;padding:1.25rem 1.5rem;display:flex;align-items:center;justify-content:space-between;border-bottom:.5px solid #DDD3C5;flex-wrap:wrap;gap:10px}
+    .admin-head h3{font-family:var(--font-display);font-size:20px;font-weight:500;color:var(--dark)}
+    .stats-row{display:grid;grid-template-columns:repeat(4,1fr);gap:0;border-bottom:.5px solid #EDE5D8}
+    .stat-cell{padding:1.25rem .5rem;text-align:center;border-right:.5px solid #EDE5D8}
+    .stat-cell:last-child{border-right:none}
+    .stat-num{font-family:var(--font-display);font-size:28px;font-weight:300;line-height:1.1}
+    .stat-lbl{font-size:10px;letter-spacing:1.2px;text-transform:uppercase;color:var(--muted);margin-top:4px;font-weight:500}
+    .admin-list{max-height:400px;overflow-y:auto}
+    .admin-row{display:flex;align-items:center;padding:12px 1.5rem;border-bottom:.5px solid #F0E8DC;gap:12px}
+    .admin-row:last-child{border-bottom:none}
+    .badge{font-size:11px;padding:3px 10px;border-radius:20px;font-weight:500}
+    .badge-p{background:#F5EDE0;color:#8B6914}
+    .badge-c{background:#E0EDD6;color:#3A6B20}
+    .badge-d{background:#F5E0E0;color:#8B2020}
+    .add-guest-row{padding:1.25rem 1.5rem;border-top:.5px solid #DDD3C5;background:#FAF8F5;flex-wrap:wrap;display:flex;gap:10px;align-items:flex-end}
+    .add-input{padding:10px 12px;border:.5px solid #C8BAA6;border-radius:4px;font-family:var(--font-body);font-size:13px;background:var(--surface);color:var(--dark);outline:none}
+    .add-input:focus{border-color:var(--accent)}
+    .btn-add{padding:10px 18px;background:var(--dark);color:white;border:none;border-radius:4px;font-family:var(--font-body);font-size:13px;cursor:pointer;transition:background .15s;white-space:nowrap}
+    .btn-add:hover{background:#2D2620}
+    .empty-state{padding:2.5rem 1.5rem;text-align:center;color:var(--muted);font-size:13px;font-style:italic}
+
+    .settings-section{padding:1.5rem;border:.5px solid #DDD3C5;border-radius:6px;background:#FAF8F5;margin:1.5rem 1rem}
+    .settings-section h4{font-family:var(--font-display);font-size:20px;font-weight:500;color:var(--dark);margin-bottom:1rem;padding-bottom:8px;border-bottom:.5px solid #DDD3C5}
+    .settings-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:12px;margin-bottom:12px}
+    .settings-field{display:flex;flex-direction:column;gap:4px}
+    .settings-field label{font-size:11px;letter-spacing:1.2px;text-transform:uppercase;color:var(--muted);font-weight:500}
+    .settings-field input,.settings-field select{padding:9px 12px;border:.5px solid #C8BAA6;border-radius:4px;font-family:var(--font-body);font-size:13px;background:var(--surface);color:var(--dark);outline:none}
+    .settings-field input:focus,.settings-field select:focus{border-color:var(--accent)}
+    .settings-field input[type=color]{padding:3px 5px;height:36px;cursor:pointer}
+    .btn-save-settings{padding:10px 20px;background:var(--accent-dark);color:white;border:none;border-radius:4px;font-family:var(--font-body);font-size:13px;cursor:pointer;transition:filter .15s;font-weight:500}
+    .btn-save-settings:hover{filter:brightness(.85)}
+    .theme-presets{display:flex;gap:8px;flex-wrap:wrap;margin-top:6px}
+    .theme-swatch{width:26px;height:26px;border-radius:50%;cursor:pointer;border:2px solid transparent;transition:transform .15s,border-color .15s}
+    .theme-swatch:hover,.theme-swatch.active{transform:scale(1.2);border-color:var(--dark)}
+
+    .tables-section{padding:1.5rem;border:.5px solid #DDD3C5;border-radius:6px;background:#FAF8F5;margin:1.5rem 1rem}
+    .tables-section h4{font-family:var(--font-display);font-size:20px;font-weight:500;color:var(--dark);margin-bottom:1rem;padding-bottom:8px;border-bottom:.5px solid #DDD3C5}
+    .tables-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:16px}
+    .table-card{background:var(--surface);border:.5px solid #C8BAA6;border-radius:6px;overflow:hidden;box-shadow:0 2px 8px rgba(0,0,0,.03)}
+    .table-card-head{padding:10px 14px;display:flex;align-items:center;justify-content:space-between;border-bottom:.5px solid #EDE5D8;background:#F9F4EB}
+    .table-card-name{font-weight:600;font-size:13px;color:var(--dark)}
+    .table-card-stat{font-size:11px;color:var(--muted)}
+    .table-seats{display:flex;flex-wrap:wrap;gap:5px;padding:12px 14px}
+    .seat{width:28px;height:28px;border-radius:50%;border:1.5px solid #DDD3C5;display:flex;align-items:center;justify-content:center;font-size:9px;font-weight:600;transition:all .2s;cursor:default}
+    .seat.empty{background:#F5F2EC;color:#B4A48C;border-color:#DDD3C5}
+    .seat.confirmed{background:var(--accent);color:white;border-color:var(--accent-dark)}
+    .seat.declined{background:#F5E0E0;color:#8B2020;border-color:#C4958E}
+    .table-summary{font-size:11px;color:var(--muted);padding:0 14px 10px;line-height:1.5}
+    .add-table-row{display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end;margin-top:12px;padding-top:12px;border-top:.5px solid #DDD3C5}
+
+    .modal-overlay{position:fixed;top:0;left:0;width:100%;height:100%;background:rgba(26,22,18,.6);backdrop-filter:blur(4px);z-index:1000;display:flex;align-items:center;justify-content:center;opacity:0;pointer-events:none;transition:opacity .3s}
+    .modal-overlay.active{opacity:1;pointer-events:auto}
+    .modal-box{background:var(--surface);border:1px solid var(--accent);border-radius:8px;width:90%;max-width:420px;padding:2rem;text-align:center;box-shadow:0 15px 35px rgba(0,0,0,.2);transform:scale(.9);transition:transform .3s}
+    .modal-overlay.active .modal-box{transform:scale(1)}
+    .pin-input-container{display:flex;justify-content:center;gap:12px;margin:1.5rem 0}
+    .pin-digit{width:50px;height:50px;border:1px solid #C8BAA6;border-radius:6px;text-align:center;font-size:24px;font-weight:600;color:var(--dark);background:#FAF7F2;outline:none;transition:border-color .2s,box-shadow .2s}
+    .pin-digit:focus{border-color:var(--accent);box-shadow:0 0 5px rgba(201,168,76,.3)}
+    .modal-btn-row{display:flex;gap:8px;justify-content:center;margin-top:16px}
+    .btn-modal-cancel{padding:8px 16px;font-size:12px;border:.5px solid #C8BAA6;border-radius:4px;background:none;cursor:pointer;font-family:var(--font-body);color:var(--muted)}
+    .btn-modal-ok{padding:8px 20px;font-size:12px;background:var(--dark);color:white;border:none;border-radius:4px;cursor:pointer;font-family:var(--font-body);font-weight:500}
+
+    .btn-edit{color:var(--accent-dark);background:none;border:none;cursor:pointer;font-size:18px;padding:3px;transition:color .15s}
+    .btn-edit:hover{color:var(--dark)}
+
+    .edit-form{text-align:left;margin-top:1rem}
+    .edit-field{margin-bottom:12px}
+    .edit-field label{display:block;font-size:11px;letter-spacing:1px;text-transform:uppercase;color:var(--muted);margin-bottom:4px;font-weight:500}
+    .edit-field input,.edit-field select{width:100%;padding:10px 12px;border:.5px solid #C8BAA6;border-radius:4px;font-family:var(--font-body);font-size:14px;background:var(--surface);color:var(--dark);outline:none}
+    .edit-field input:focus,.edit-field select:focus{border-color:var(--accent)}
+
+    #toast{position:fixed;bottom:24px;right:24px;z-index:10000;transform:translateY(100px);opacity:0;transition:all .35s cubic-bezier(.175,.885,.32,1.275);background:#1A1612;color:white;padding:12px 20px;border-radius:6px;box-shadow:0 10px 25px rgba(0,0,0,.15);border:1px solid rgba(201,168,76,.3);display:flex;align-items:center;gap:10px;font-size:13px;pointer-events:none}
+    #toast.show{transform:translateY(0);opacity:1}
+    #toast i{color:var(--accent-light);font-size:18px}
+
+    #lock-screen{min-height:100vh;display:flex;align-items:center;justify-content:center;padding:2rem}
+    .lock-box{text-align:center;max-width:340px}
+    .lock-box i{font-size:48px;color:var(--accent-dark)}
+    .lock-box h2{font-family:var(--font-display);font-size:26px;font-weight:400;margin-top:.75rem;color:var(--dark)}
+    .lock-box p{font-size:13px;color:var(--muted);margin-top:6px}
+  </style>
+</head>
+<body>
+
+<!-- PANTALLA DE BLOQUEO -->
+<div id="lock-screen">
+  <div class="lock-box">
+    <i class="ti ti-lock-square-rounded"></i>
+    <h2>Panel de Administración</h2>
+    <p>Introduce tu PIN de 4 dígitos para continuar</p>
+    <div class="pin-input-container">
+      <input type="password" id="pin-1" class="pin-digit" maxlength="1" oninput="stepPINInput(this,1)" onkeydown="checkPINBackspace(event,1)" autocomplete="off">
+      <input type="password" id="pin-2" class="pin-digit" maxlength="1" oninput="stepPINInput(this,2)" onkeydown="checkPINBackspace(event,2)" autocomplete="off">
+      <input type="password" id="pin-3" class="pin-digit" maxlength="1" oninput="stepPINInput(this,3)" onkeydown="checkPINBackspace(event,3)" autocomplete="off">
+      <input type="password" id="pin-4" class="pin-digit" maxlength="1" oninput="stepPINInput(this,4)" onkeydown="checkPINBackspace(event,4)" autocomplete="off">
+    </div>
+    <button class="btn-modal-ok" style="width:100%" onclick="verifyAdminPIN()">Entrar</button>
+  </div>
+</div>
+
+<!-- APP DE ADMINISTRACIÓN (oculta hasta verificar PIN) -->
+<div id="app" class="hidden">
+
+  <div class="header">
+    <h1><em id="admin-event-name">Evento</em></h1>
+    <p class="subtitle">Panel de Administración</p>
+  </div>
+
+  <div class="top-actions">
+    <button class="btn-top btn-scan" onclick="toggleQRReader()"><i class="ti ti-camera"></i> Escanear Pase QR</button>
+    <button class="btn-top btn-logout" onclick="logoutAdmin()"><i class="ti ti-logout"></i> Cerrar Sesión</button>
+  </div>
+
+  <div id="qr-scanner-container">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
+      <span style="font-size:11px;font-weight:600;color:#8B6914;text-transform:uppercase;letter-spacing:1px">Escáner de Accesos</span>
+      <button style="font-size:12px;color:var(--rose);background:none;border:none;cursor:pointer;font-family:var(--font-body)" onclick="toggleQRReader(false)">Apagar Cámara</button>
+    </div>
+    <div id="reader" style="width:100%;max-width:380px;margin:0 auto;overflow:hidden;border-radius:6px"></div>
+    <p style="font-size:11px;color:var(--muted);margin-top:8px;font-style:italic">Apunta al código QR del pase del invitado.</p>
+  </div>
+
+  <!-- ── SETTINGS ── -->
+  <div class="settings-section">
+    <h4>⚙ Configuración del Evento</h4>
+    <p style="font-size:11px;letter-spacing:1px;text-transform:uppercase;color:var(--muted);font-weight:500;margin-bottom:8px">Datos generales</p>
+    <div class="settings-grid">
+      <div class="settings-field">
+        <label>Tipo de Evento</label>
+        <select id="setting-event-type">
+          <option value="boda">Boda</option>
+          <option value="xv">XV Años</option>
+          <option value="cumpleanos">Cumpleaños</option>
+          <option value="bautizo">Bautizo</option>
+          <option value="graduacion">Graduación</option>
+          <option value="corporativo">Evento Corporativo</option>
+          <option value="otro">Otro</option>
+        </select>
+      </div>
+      <div class="settings-field">
+        <label>Nombre del Evento</label>
+        <input type="text" id="event-name-input" placeholder="Ej. Boda de Ana & Luis"/>
+      </div>
+      <div class="settings-field">
+        <label id="label-person1">Nombre Festejado 1</label>
+        <input type="text" id="setting-person1" placeholder="Sofía"/>
+      </div>
+      <div class="settings-field" id="field-person2">
+        <label>Nombre Festejado 2</label>
+        <input type="text" id="setting-person2" placeholder="Mateo"/>
+      </div>
+      <div class="settings-field">
+        <label>Fecha del Evento</label>
+        <input type="text" id="event-date-input" placeholder="Sáb. 14 Feb 2026"/>
+      </div>
+      <div class="settings-field">
+        <label>Hora del Evento</label>
+        <input type="text" id="event-time-input" placeholder="19:00 hrs"/>
+      </div>
+      <div class="settings-field">
+        <label>PIN Admin (4 dígitos)</label>
+        <input type="text" id="admin-pin-input" maxlength="4" style="text-align:center;letter-spacing:6px;font-weight:700"/>
+      </div>
+      <div class="settings-field">
+        <label>Tipo de pases</label>
+        <select id="setting-pass-type" onchange="updateEventTypeUI()">
+          <option value="adultokid">Adultos + Niños por separado</option>
+          <option value="general">Pases generales (sin distinción)</option>
+        </select>
+      </div>
+    </div>
+
+    <p style="font-size:11px;letter-spacing:1px;text-transform:uppercase;color:var(--muted);font-weight:500;margin-bottom:8px;margin-top:16px">Diseño y colores</p>
+    <div class="settings-grid">
+      <div class="settings-field">
+        <label>Color de Acento</label>
+        <input type="color" id="color-accent" value="#C9A84C" oninput="previewTheme()"/>
+      </div>
+      <div class="settings-field">
+        <label>Color de Fondo</label>
+        <input type="color" id="color-bg" value="#FAF7F2" oninput="previewTheme()"/>
+      </div>
+      <div class="settings-field">
+        <label>Color de Encabezado</label>
+        <input type="color" id="color-header" value="#1A1612" oninput="previewTheme()"/>
+      </div>
+      <div class="settings-field">
+        <label>Color de Superficie</label>
+        <input type="color" id="color-surface" value="#FFFFFF" oninput="previewTheme()"/>
+      </div>
+    </div>
+    <div style="margin-bottom:4px">
+      <p style="font-size:11px;letter-spacing:1px;text-transform:uppercase;color:var(--muted);font-weight:500;margin-bottom:6px">Paletas predefinidas</p>
+      <div class="theme-presets" id="theme-presets"></div>
+    </div>
+
+    <p style="font-size:11px;letter-spacing:1px;text-transform:uppercase;color:var(--muted);font-weight:500;margin-bottom:8px;margin-top:16px">Tipografía</p>
+    <div class="settings-grid">
+      <div class="settings-field">
+        <label>Fuente de Títulos</label>
+        <select id="setting-font-display">
+          <option value="Cormorant Garamond">Cormorant Garamond (elegante)</option>
+          <option value="Playfair Display">Playfair Display (clásico)</option>
+          <option value="Great Vibes">Great Vibes (caligráfico)</option>
+          <option value="Lora">Lora (serif moderno)</option>
+          <option value="Cinzel">Cinzel (romano)</option>
+        </select>
+      </div>
+      <div class="settings-field">
+        <label>Fuente de Texto</label>
+        <select id="setting-font-body">
+          <option value="Jost">Jost (minimalista)</option>
+          <option value="Inter">Inter (neutro)</option>
+          <option value="Raleway">Raleway (geométrico)</option>
+          <option value="Nunito">Nunito (amigable)</option>
+          <option value="Montserrat">Montserrat (moderno)</option>
+        </select>
+      </div>
+    </div>
+
+    <div style="margin-top:14px">
+      <button class="btn-save-settings" onclick="saveSettings()">Guardar Todos los Cambios</button>
+    </div>
+    <p style="font-size:11px;color:var(--muted);margin-top:10px;font-style:italic">Nota: estos cambios se aplican también a la página pública de invitación (es la misma base de datos).</p>
+  </div>
+
+  <!-- ── GUEST LIST ── -->
+  <div class="admin-panel-box">
+    <div class="admin-head">
+      <h3>Lista de Invitados</h3>
+      <button onclick="exportToCSV()" style="font-size:12px;background:white;border:.5px solid #DDD3C5;padding:6px 12px;border-radius:4px;cursor:pointer;display:flex;align-items:center;gap:6px;font-family:var(--font-body);font-weight:500">
+        <i class="ti ti-file-export"></i> Exportar CSV
+      </button>
+    </div>
+    <div class="stats-row">
+      <div class="stat-cell"><div class="stat-num" style="color:var(--accent-dark)" id="stat-total">0</div><div class="stat-lbl">Total Pases</div></div>
+      <div class="stat-cell"><div class="stat-num" style="color:#4A7A28" id="stat-confirmed">0</div><div class="stat-lbl">Pases Confirmados</div></div>
+      <div class="stat-cell"><div class="stat-num" style="color:var(--rose)" id="stat-declined">0</div><div class="stat-lbl">Declinaron</div></div>
+      <div class="stat-cell"><div class="stat-num" style="color:#4F46E5" id="stat-checkedin">0</div><div class="stat-lbl">En Salón</div></div>
+    </div>
+    <div class="admin-list" id="admin-list"><div class="empty-state">Cargando invitados...</div></div>
+
+    <div class="add-guest-row">
+      <div style="display:flex;flex-direction:column;gap:3px;flex:1;min-width:140px">
+        <label style="font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.8px">Nombre completo</label>
+        <input type="text" id="new-guest-name" class="add-input" placeholder="Nombre del invitado" style="width:100%"/>
+      </div>
+      <div style="display:flex;flex-direction:column;gap:3px;width:130px">
+        <label style="font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.8px;display:flex;align-items:center;gap:5px">
+          <input type="checkbox" id="use-table-toggle" onchange="toggleTableInput()" checked style="accent-color:var(--accent-dark)"/> Mesa
+        </label>
+        <input type="text" id="new-guest-table" class="add-input" placeholder="Ej. Mesa 1" style="width:100%"/>
+      </div>
+      <div style="display:flex;flex-direction:column;gap:3px;width:80px">
+        <label style="font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.8px">Pases</label>
+        <input type="number" id="new-guest-passes" class="add-input" min="1" max="20" value="2" style="width:100%;text-align:center"/>
+      </div>
+      <button class="btn-add" onclick="addGuest()" style="height:38px;align-self:flex-end"><i class="ti ti-plus"></i> Agregar</button>
+    </div>
+  </div>
+
+  <!-- ── TABLES MAP ── -->
+  <div class="tables-section">
+    <h4>🪑 Mapa de Mesas</h4>
+    <div class="add-table-row">
+      <div style="display:flex;flex-direction:column;gap:3px">
+        <label style="font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.8px">Nombre de mesa</label>
+        <input type="text" id="new-table-name" class="add-input" placeholder="Mesa 1" style="width:140px"/>
+      </div>
+      <div style="display:flex;flex-direction:column;gap:3px">
+        <label style="font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.8px">Capacidad máx.</label>
+        <input type="number" id="new-table-capacity" class="add-input" min="1" max="30" value="10" style="width:80px;text-align:center"/>
+      </div>
+      <button class="btn-add" onclick="addTable()"><i class="ti ti-plus"></i> Agregar Mesa</button>
+    </div>
+    <div class="tables-grid" id="tables-grid" style="margin-top:16px"><div class="empty-state">Cargando mesas...</div></div>
+  </div>
+
+</div><!-- /app -->
+
+<!-- MODAL: Edit Guest -->
+<div id="edit-guest-modal" class="modal-overlay">
+  <div class="modal-box">
+    <div style="font-size:36px;color:var(--accent-dark);margin-bottom:8px"><i class="ti ti-user-edit"></i></div>
+    <h3 style="font-family:var(--font-display);font-size:22px;color:var(--dark);font-weight:600">Editar Invitado</h3>
+    <div class="edit-form">
+      <div class="edit-field">
+        <label>Nombre completo</label>
+        <input type="text" id="edit-guest-name" placeholder="Nombre del invitado"/>
+      </div>
+      <div class="edit-field">
+        <label>Mesa asignada</label>
+        <select id="edit-guest-table">
+          <option value="">Sin mesa</option>
+        </select>
+      </div>
+      <div class="edit-field">
+        <label>Pases permitidos</label>
+        <input type="number" id="edit-guest-passes" min="1" max="20" value="2"/>
+      </div>
+    </div>
+    <div class="modal-btn-row">
+      <button class="btn-modal-cancel" onclick="closeEditModal()">Cancelar</button>
+      <button class="btn-modal-ok" onclick="saveEditedGuest()">Guardar Cambios</button>
+    </div>
+  </div>
+</div>
+
+<!-- MODAL: Scan Result -->
+<div id="scan-result-modal" class="modal-overlay">
+  <div class="modal-box" style="max-width:360px">
+    <div style="font-size:36px;color:#4F46E5;margin-bottom:8px"><i class="ti ti-id-badge-2"></i></div>
+    <h3 style="font-family:var(--font-display);font-size:22px;color:var(--dark);font-weight:600;margin-bottom:4px">Entrada Encontrada</h3>
+    <div style="border-top:.5px solid #EDE5D8;border-bottom:.5px solid #EDE5D8;padding:12px 0;margin:12px 0;text-align:left">
+      <p style="font-size:11px;text-transform:uppercase;letter-spacing:1px;color:var(--muted)">Invitado</p>
+      <p id="scan-guest-name" style="font-size:16px;font-weight:600;color:var(--dark);margin-bottom:8px">—</p>
+      <p style="font-size:11px;text-transform:uppercase;letter-spacing:1px;color:var(--muted)">Mesa</p>
+      <p id="scan-guest-table" style="font-size:14px;font-weight:500;color:var(--dark);margin-bottom:8px">—</p>
+      <p style="font-size:11px;text-transform:uppercase;letter-spacing:1px;color:var(--muted)">Pases</p>
+      <p id="scan-guest-pax" style="font-size:14px;font-weight:500;color:var(--dark);margin-bottom:8px">—</p>
+      <div id="scan-dietary-row" style="display:none">
+        <p style="font-size:11px;text-transform:uppercase;letter-spacing:1px;color:var(--muted)">Notas</p>
+        <p id="scan-guest-dietary" style="font-size:13px;font-style:italic;color:#92400E;margin-bottom:8px">—</p>
+      </div>
+      <div id="scan-guest-badge" style="padding:10px;border-radius:4px;text-align:center;font-weight:700;font-size:12px;margin-top:8px;display:flex;align-items:center;justify-content:center;gap:6px"></div>
+    </div>
+    <div class="modal-btn-row">
+      <button class="btn-modal-cancel" onclick="closeScanModal()">Cancelar</button>
+      <button id="scan-action-btn" onclick="executeScanCheckin()" style="padding:8px 20px;font-size:12px;background:#4F46E5;color:white;border:none;border-radius:4px;cursor:pointer;font-family:var(--font-body);font-weight:500">Confirmar Entrada</button>
+    </div>
+  </div>
+</div>
+
+<!-- MODAL: Delete confirm -->
+<div id="custom-confirm-modal" class="modal-overlay">
+  <div class="modal-box" style="border-color:#C4958E">
+    <div style="font-size:32px;color:var(--rose);margin-bottom:8px"><i class="ti ti-trash"></i></div>
+    <h3 id="confirm-title" style="font-family:var(--font-display);font-size:20px;color:var(--dark);font-weight:500">¿Eliminar?</h3>
+    <p id="confirm-description" style="font-size:12px;color:var(--muted);margin-top:8px;margin-bottom:20px">Esta acción es irreversible.</p>
+    <div class="modal-btn-row">
+      <button id="confirm-btn-cancel" class="btn-modal-cancel">Cancelar</button>
+      <button id="confirm-btn-action" style="padding:8px 20px;font-size:12px;background:var(--rose);color:white;border:none;border-radius:4px;cursor:pointer;font-family:var(--font-body);min-width:80px">Eliminar</button>
+    </div>
+  </div>
+</div>
+
+<div id="toast"><i class="ti ti-circle-check" id="toast-icon"></i><span id="toast-text">OK</span></div>
+
+<script>
+/* ══════════════════════════════════════════════════════════
+   ESTADO
+══════════════════════════════════════════════════════════ */
+let guests=[], tables=[], isAdminUnlocked=false, fbReady=false;
+let html5QrcodeScanner=null, scannedGuestObj=null, editingGuestId=null;
+let settings = {
+  eventType:'boda', eventName:'', person1:'', person2:'', eventDate:'', eventTime:'',
+  adminPin:'1402', passType:'adultokid',
+  theme:{accent:'#C9A84C',accentDark:'#8B6914',accentLight:'#E8D5A3',bg:'#FAF7F2',header:'#1A1612',surface:'#FFFFFF'},
+  fontDisplay:'Cormorant Garamond', fontBody:'Jost'
+};
+
+const THEME_PRESETS = [
+  {name:'Dorado clásico',  accent:'#C9A84C',accentDark:'#8B6914',accentLight:'#E8D5A3',bg:'#FAF7F2',header:'#1A1612',surface:'#FFFFFF'},
+  {name:'Rosa romántico',  accent:'#C96E7A',accentDark:'#8B3040',accentLight:'#F2C4CB',bg:'#FDF5F5',header:'#2D1318',surface:'#FFFFFF'},
+  {name:'Verde jardín',    accent:'#5A8A5A',accentDark:'#2D5C2D',accentLight:'#B5D5B5',bg:'#F5FAF5',header:'#1A2E1A',surface:'#FFFFFF'},
+  {name:'Azul zafiro',     accent:'#4A7FA8',accentDark:'#1E4F6B',accentLight:'#B5D5E8',bg:'#F5F9FC',header:'#0D2233',surface:'#FFFFFF'},
+  {name:'Morado elegante', accent:'#7A5A9C',accentDark:'#4A2870',accentLight:'#CDB8E8',bg:'#F8F5FC',header:'#1E0D33',surface:'#FFFFFF'},
+  {name:'Terracota',       accent:'#C27B52',accentDark:'#7A3E18',accentLight:'#E8C8A8',bg:'#FBF6F2',header:'#2A1508',surface:'#FFFFFF'},
+  {name:'Esmeralda',       accent:'#3A8C6E',accentDark:'#1A5C46',accentLight:'#A8D8C8',bg:'#F2FBF7',header:'#0A2B1E',surface:'#FFFFFF'},
+  {name:'Azul marino',     accent:'#344E7A',accentDark:'#1A2E50',accentLight:'#A0B4D8',bg:'#F5F7FC',header:'#0A1428',surface:'#FFFFFF'},
+];
+
+/* ══════════════════════════════════════════════════════════
+   FIREBASE
+══════════════════════════════════════════════════════════ */
+window.addEventListener('firebase-ready', initFirebaseSync);
+setTimeout(()=>{ if(!fbReady && window.fb) initFirebaseSync(); }, 800);
+
+function initFirebaseSync(){
+  if(fbReady || !window.fb) return;
+  fbReady = true;
+  const { onSnapshot, guestsCol, settingsDoc, tablesCol } = window.fb;
+
+  onSnapshot(guestsCol, (snap)=>{
+    guests = snap.docs.map(d=>({id:d.id, ...d.data()}));
+    updateAdminStats(); renderAdminList(); renderTablesMap();
+  }, (err)=>{ console.error('Firestore guests error', err); showToast('Error de conexión con invitados','ti-alert-circle'); });
+
+  onSnapshot(tablesCol, (snap)=>{
+    tables = snap.docs.map(d=>({id:d.id, ...d.data()}));
+    renderTablesMap();
+  }, (err)=>{ console.error('Firestore tables error', err); });
+
+  onSnapshot(settingsDoc, (snap)=>{
+    if(snap.exists()){
+      settings = {...settings, ...snap.data()};
+      populateSettingsForm();
+    }
+  }, (err)=>{ console.error('Firestore settings error', err); });
+}
+
+async function saveData_guest(id, data){
+  const { setDoc, doc, db } = window.fb;
+  await setDoc(doc(db,'guests',id), data, {merge:true});
+}
+async function deleteData_guest(id){
+  const { deleteDoc, doc, db } = window.fb;
+  await deleteDoc(doc(db,'guests',id));
+}
+async function saveData_table(id, data){
+  const { setDoc, doc, db } = window.fb;
+  await setDoc(doc(db,'tables',id), data, {merge:true});
+}
+async function deleteData_table(id){
+  const { deleteDoc, doc, db } = window.fb;
+  await deleteDoc(doc(db,'tables',id));
+}
+async function saveData_settings(data){
+  const { setDoc, db } = window.fb;
+  await setDoc(window.fb.settingsDoc, data, {merge:true});
+}
+
+/* ══════════════════════════════════════════════════════════
+   PIN / BLOQUEO
+══════════════════════════════════════════════════════════ */
+function stepPINInput(el,i){ if(el.value.length===1&&i<4) document.getElementById(`pin-${i+1}`).focus(); if(i===4&&el.value.length===1) verifyAdminPIN(); }
+function checkPINBackspace(e,i){ if(e.key==='Backspace'&&!e.target.value&&i>1) document.getElementById(`pin-${i-1}`).focus(); }
+
+function verifyAdminPIN(){
+  const entered=['pin-1','pin-2','pin-3','pin-4'].map(id=>document.getElementById(id).value).join('');
+  if(!fbReady){ showToast('Espera, conectando con la base de datos...','ti-loader'); return; }
+  if(entered===(settings.adminPin||'1402')){
+    isAdminUnlocked=true;
+    document.getElementById('lock-screen').classList.add('hidden');
+    document.getElementById('app').classList.remove('hidden');
+    populateSettingsForm();
+    renderThemePresets();
+    showToast('Acceso concedido','ti-lock-open');
+  } else {
+    showToast('PIN incorrecto','ti-alert-triangle');
+    ['pin-1','pin-2','pin-3','pin-4'].forEach(id=>document.getElementById(id).value='');
+    document.getElementById('pin-1').focus();
+  }
+}
+
+function logoutAdmin(){
+  toggleQRReader(false);
+  isAdminUnlocked=false;
+  document.getElementById('app').classList.add('hidden');
+  document.getElementById('lock-screen').classList.remove('hidden');
+  ['pin-1','pin-2','pin-3','pin-4'].forEach(id=>document.getElementById(id).value='');
+  document.getElementById('pin-1').focus();
+  showToast('Sesión cerrada','ti-lock');
+}
+
+/* ══════════════════════════════════════════════════════════
+   CONFIGURACIÓN
+══════════════════════════════════════════════════════════ */
+function getEventTypeName(type){
+  const m={boda:'Boda',xv:'XV Años',cumpleanos:'Cumpleaños',bautizo:'Bautizo',graduacion:'Graduación',corporativo:'Evento Corporativo',otro:'Evento'};
+  return m[type]||'Evento';
+}
+
+function populateSettingsForm(){
+  document.getElementById('admin-event-name').textContent = settings.eventName || getEventTypeName(settings.eventType);
+  document.getElementById('setting-event-type').value = settings.eventType||'boda';
+  document.getElementById('event-name-input').value   = settings.eventName||'';
+  document.getElementById('setting-person1').value    = settings.person1||'';
+  document.getElementById('setting-person2').value    = settings.person2||'';
+  document.getElementById('event-date-input').value   = settings.eventDate||'';
+  document.getElementById('event-time-input').value   = settings.eventTime||'';
+  document.getElementById('admin-pin-input').value    = settings.adminPin||'1402';
+  document.getElementById('setting-pass-type').value  = settings.passType||'adultokid';
+  document.getElementById('setting-font-display').value = settings.fontDisplay||'Cormorant Garamond';
+  document.getElementById('setting-font-body').value    = settings.fontBody||'Jost';
+
+  const t=settings.theme||THEME_PRESETS[0];
+  document.getElementById('color-accent').value  = t.accent||'#C9A84C';
+  document.getElementById('color-bg').value      = t.bg||'#FAF7F2';
+  document.getElementById('color-header').value  = t.header||'#1A1612';
+  document.getElementById('color-surface').value = t.surface||'#FFFFFF';
+
+  updateEventTypeUI();
+}
+
+function updateEventTypeUI(){
+  const type=document.getElementById('setting-event-type').value;
+  const lbl=document.getElementById('label-person1');
+  const fp2=document.getElementById('field-person2');
+  if(type==='boda'){ lbl.textContent='Nombre Novio/a 1'; fp2.style.display='flex'; }
+  else if(type==='xv'||type==='cumpleanos'){ lbl.textContent='Nombre del/la Festejado/a'; fp2.style.display='none'; }
+  else if(type==='bautizo'){ lbl.textContent='Nombre del/la Bebé'; fp2.style.display='none'; }
+  else if(type==='graduacion'){ lbl.textContent='Nombre del/la Graduado/a'; fp2.style.display='none'; }
+  else if(type==='corporativo'){ lbl.textContent='Nombre del Evento/Empresa'; fp2.style.display='none'; }
+  else { lbl.textContent='Nombre del Festejado 1'; fp2.style.display='flex'; }
+}
+document.getElementById('setting-event-type').addEventListener('change', updateEventTypeUI);
+
+function darken(hex){ hex=hex.replace('#',''); return '#'+[0,2,4].map(i=>Math.max(0,parseInt(hex.slice(i,i+2),16)-60).toString(16).padStart(2,'0')).join(''); }
+function lighten(hex){ hex=hex.replace('#',''); return '#'+[0,2,4].map(i=>Math.min(255,parseInt(hex.slice(i,i+2),16)+80).toString(16).padStart(2,'0')).join(''); }
+
+function previewTheme(){
+  const accent=document.getElementById('color-accent').value;
+  const root=document.documentElement;
+  root.style.setProperty('--accent',accent);
+  root.style.setProperty('--accent-dark',darken(accent));
+  root.style.setProperty('--accent-light',lighten(accent));
+  root.style.setProperty('--bg',document.getElementById('color-bg').value);
+  root.style.setProperty('--header-bg',document.getElementById('color-header').value);
+  root.style.setProperty('--dark',document.getElementById('color-header').value);
+  root.style.setProperty('--surface',document.getElementById('color-surface').value);
+}
+
+function renderThemePresets(){
+  const c=document.getElementById('theme-presets');
+  c.innerHTML=THEME_PRESETS.map((t,i)=>`<div class="theme-swatch${settings.theme&&settings.theme.accent===t.accent?' active':''}" title="${t.name}" style="background:${t.accent}" onclick="applyPreset(${i})"></div>`).join('');
+}
+
+function applyPreset(i){
+  const t=THEME_PRESETS[i];
+  document.getElementById('color-accent').value =t.accent;
+  document.getElementById('color-bg').value     =t.bg;
+  document.getElementById('color-header').value =t.header;
+  document.getElementById('color-surface').value=t.surface;
+  previewTheme();
+  showToast('Paleta "'+t.name+'" lista — guarda los cambios','ti-palette');
+}
+
+async function saveSettings(){
+  const pin=document.getElementById('admin-pin-input').value.trim();
+  if(pin.length!==4||!/^\d+$/.test(pin)){ showToast('El PIN debe ser exactamente 4 números','ti-alert-circle'); return; }
+
+  const accent =document.getElementById('color-accent').value;
+  const bg     =document.getElementById('color-bg').value;
+  const header =document.getElementById('color-header').value;
+  const surface=document.getElementById('color-surface').value;
+
+  const newSettings = {
+    eventType: document.getElementById('setting-event-type').value,
+    eventName: document.getElementById('event-name-input').value.trim(),
+    person1: document.getElementById('setting-person1').value.trim(),
+    person2: document.getElementById('setting-person2').value.trim(),
+    eventDate: document.getElementById('event-date-input').value.trim(),
+    eventTime: document.getElementById('event-time-input').value.trim(),
+    passType: document.getElementById('setting-pass-type').value,
+    fontDisplay: document.getElementById('setting-font-display').value,
+    fontBody: document.getElementById('setting-font-body').value,
+    adminPin: pin,
+    theme: {accent,accentDark:darken(accent),accentLight:lighten(accent),bg,header,surface}
+  };
+
+  try{
+    await saveData_settings(newSettings);
+    settings = {...settings, ...newSettings};
+    document.getElementById('admin-event-name').textContent = settings.eventName || getEventTypeName(settings.eventType);
+    renderThemePresets();
+    showToast('Configuración guardada — ya se aplicó en la página pública','ti-circle-check');
+  }catch(e){ console.error(e); showToast('Error al guardar configuración','ti-alert-circle'); }
+}
+
+/* ══════════════════════════════════════════════════════════
+   STATS Y LISTA DE INVITADOS
+══════════════════════════════════════════════════════════ */
+function updateAdminStats(){
+  const totalPases = guests.reduce((sum,g)=>sum+(g.allowedPasses||0),0);
+  document.getElementById('stat-total').textContent=totalPases;
+  const pasesConfirmados = guests.filter(g=>g.status==='confirmed').reduce((sum,g)=>sum+(g.pax||0),0);
+  document.getElementById('stat-confirmed').textContent=pasesConfirmados;
+  document.getElementById('stat-declined').textContent=guests.filter(g=>g.status==='declined').length;
+  const enSalon = guests.filter(g=>g.checkedIn).reduce((sum,g)=>sum+(g.pax||0),0);
+  document.getElementById('stat-checkedin').textContent=enSalon;
+}
+
+function renderAdminList(){
+  const list=document.getElementById('admin-list');
+  if(!guests.length){ list.innerHTML='<div class="empty-state">Aún no hay invitados. Agrega el primero abajo.</div>'; return; }
+  const sorted=[...guests].sort((a,b)=>a.name.localeCompare(b.name));
+  list.innerHTML=sorted.map(g=>{
+    const bc=g.status==='confirmed'?'badge-c':g.status==='declined'?'badge-d':'badge-p';
+    const bl=g.status==='confirmed'?'Confirmado':g.status==='declined'?'Declinó':'Pendiente';
+    const sub=(g.table?`${g.table} · `:'')+(g.status==='confirmed'?`${g.pax}/${g.allowedPasses} pases`:`${g.allowedPasses} pases`);
+    const ciC=g.checkedIn?'color:#4F46E5':'color:#D1D5DB';
+    const ciI=g.checkedIn?'ti-circle-check-filled':'ti-circle';
+    const qrB=g.status==='confirmed'?`<button style="color:var(--accent-dark);background:none;border:none;cursor:pointer;font-size:18px;padding:3px" onclick="showGuestQrInfo('${g.id}')" title="Ver código"><i class="ti ti-ticket"></i></button>`:'';
+    return `<div class="admin-row">
+      <button style="font-size:20px;background:none;border:none;cursor:pointer;padding:3px;${ciC}" onclick="toggleCheckedIn('${g.id}')" title="Check-In"><i class="ti ${ciI}"></i></button>
+      <div style="flex:1;min-width:0"><span style="display:block;font-size:14px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${escapeHTML(g.name)}</span><span style="display:block;font-size:12px;color:var(--muted)">${sub}</span></div>
+      <span class="badge ${bc}">${bl}</span>
+      <div style="display:flex;align-items:center;gap:2px">
+        <button class="btn-edit" onclick="openEditModal('${g.id}')" title="Editar"><i class="ti ti-edit"></i></button>
+        ${qrB}
+        <button style="color:#C4958E;background:none;border:none;cursor:pointer;font-size:18px;padding:3px" onclick="promptRemoveGuest('${g.id}')" title="Eliminar"><i class="ti ti-trash"></i></button>
+      </div>
+    </div>`;
+  }).join('');
+}
+
+function escapeHTML(s){ const d=document.createElement('div'); d.textContent=s; return d.innerHTML; }
+
+function showGuestQrInfo(id){
+  const g=guests.find(x=>x.id===id);
+  if(!g) return;
+  showToast(`Código: ${g.qrCode||'aún no generado'}`,'ti-ticket');
+}
+
+/* ══════════════════════════════════════════════════════════
+   EDITAR INVITADO
+══════════════════════════════════════════════════════════ */
+function openEditModal(guestId){
+  const guest = guests.find(g=>g.id===guestId);
+  if(!guest) return;
+  editingGuestId = guestId;
+  document.getElementById('edit-guest-name').value = guest.name || '';
+  document.getElementById('edit-guest-passes').value = guest.allowedPasses || 2;
+
+  const tableSelect = document.getElementById('edit-guest-table');
+  tableSelect.innerHTML = '<option value="">Sin mesa</option>';
+  tables.forEach(t=>{
+    const selected = guest.table === t.name ? 'selected' : '';
+    tableSelect.innerHTML += `<option value="${t.name}" ${selected}>${t.name}</option>`;
+  });
+
+  document.getElementById('edit-guest-modal').classList.add('active');
+}
+
+function closeEditModal(){
+  document.getElementById('edit-guest-modal').classList.remove('active');
+  editingGuestId = null;
+}
+
+async function saveEditedGuest(){
+  if(!editingGuestId) return;
+  const guest = guests.find(g=>g.id===editingGuestId);
+  if(!guest) return;
+
+  const newName = document.getElementById('edit-guest-name').value.trim();
+  const newTable = document.getElementById('edit-guest-table').value;
+  const newPasses = parseInt(document.getElementById('edit-guest-passes').value)||2;
+
+  if(!newName){ showToast('El nombre no puede estar vacío','ti-alert-circle'); return; }
+
+  const update = {name:newName, table:newTable, allowedPasses:newPasses};
+  if(guest.status==='confirmed' && guest.pax>newPasses){
+    update.pax=newPasses; update.adults=newPasses; update.kids=0;
+  }
+
+  try{
+    await saveData_guest(editingGuestId, update);
+    closeEditModal();
+    showToast('Invitado actualizado','ti-circle-check');
+  }catch(e){ console.error(e); showToast('Error al guardar','ti-alert-circle'); }
+}
+
+async function toggleCheckedIn(id){
+  const g=guests.find(x=>x.id===id);
+  if(!g) return;
+  if(g.status!=='confirmed'){ showToast('Solo invitados confirmados pueden hacer check-in','ti-alert-circle'); return; }
+  try{
+    await saveData_guest(id, {checkedIn: !g.checkedIn});
+    showToast(!g.checkedIn?'Ingreso registrado':'Ingreso anulado', !g.checkedIn?'ti-circle-check-filled':'ti-circle-dot');
+  }catch(e){ console.error(e); showToast('Error al actualizar','ti-alert-circle'); }
+}
+
+function promptRemoveGuest(id){
+  const overlay=document.getElementById('custom-confirm-modal');
+  const target=guests.find(g=>g.id===id); if(!target) return;
+  document.getElementById('confirm-title').textContent='¿Eliminar Invitado?';
+  document.getElementById('confirm-description').textContent=`¿Eliminar a "${target.name}"? Irreversible.`;
+  overlay.classList.add('active');
+  document.getElementById('confirm-btn-cancel').onclick=()=>overlay.classList.remove('active');
+  document.getElementById('confirm-btn-action').onclick=async()=>{
+    overlay.classList.remove('active');
+    try{ await deleteData_guest(id); showToast('Invitado eliminado','ti-trash'); }
+    catch(e){ console.error(e); showToast('Error al eliminar','ti-alert-circle'); }
+  };
+}
+
+function toggleTableInput(){
+  const c=document.getElementById('use-table-toggle').checked;
+  const inp=document.getElementById('new-guest-table');
+  inp.disabled=!c; inp.style.opacity=c?'1':'0.4'; if(!c) inp.value='';
+}
+
+async function addGuest(){
+  const name=document.getElementById('new-guest-name').value.trim();
+  const useT=document.getElementById('use-table-toggle').checked;
+  const table=useT?(document.getElementById('new-guest-table').value.trim()||'Mesa 1'):'';
+  const passes=parseInt(document.getElementById('new-guest-passes').value)||2;
+  if(!name){ showToast('Ingresa el nombre del invitado','ti-alert-circle'); return; }
+  const id='g'+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+  try{
+    await saveData_guest(id, {name,table,status:'pending',dietary:'',allowedPasses:passes,pax:passes,adults:passes,kids:0,checkedIn:false});
+    document.getElementById('new-guest-name').value='';
+    document.getElementById('new-guest-table').value='';
+    document.getElementById('new-guest-passes').value='2';
+    showToast('Invitado agregado','ti-user-plus');
+  }catch(e){ console.error(e); showToast('Error al agregar invitado','ti-alert-circle'); }
+}
+
+/* ══════════════════════════════════════════════════════════
+   MESAS
+══════════════════════════════════════════════════════════ */
+function renderTablesMap(){
+  const grid=document.getElementById('tables-grid');
+  if(!tables.length){ grid.innerHTML='<p style="font-size:13px;color:var(--muted);font-style:italic;padding:8px 0">No hay mesas configuradas. Agrega una arriba.</p>'; return; }
+
+  grid.innerHTML=tables.map(tbl=>{
+    const tableGuests = guests.filter(g=>g.table===tbl.name);
+    const confirmedGuests = tableGuests.filter(g=>g.status==='confirmed');
+    const declinedGuests  = tableGuests.filter(g=>g.status==='declined');
+    const pendingGuests   = tableGuests.filter(g=>g.status==='pending');
+
+    const confirmedPax = confirmedGuests.reduce((s,g)=>s+(g.pax||g.allowedPasses),0);
+    const declinedPax  = declinedGuests.reduce((s,g)=>s+(g.allowedPasses||0),0);
+    const pendingPax   = pendingGuests.reduce((s,g)=>s+(g.allowedPasses||0),0);
+    const totalAssigned= confirmedPax+declinedPax+pendingPax;
+    const capacity     = tbl.capacity||10;
+    const freeSeats    = Math.max(0,capacity-totalAssigned);
+
+    let seats='';
+    for(let i=0;i<confirmedPax;i++) seats+=`<div class="seat confirmed" title="Confirmado">✓</div>`;
+    for(let i=0;i<declinedPax;i++)  seats+=`<div class="seat declined"  title="Declinó">✗</div>`;
+    for(let i=0;i<pendingPax;i++)   seats+=`<div class="seat empty"     title="Pendiente">·</div>`;
+    for(let i=0;i<freeSeats;i++)    seats+=`<div class="seat empty"     title="Libre"></div>`;
+
+    const pct = capacity>0?Math.round(confirmedPax/capacity*100):0;
+    const summaryParts=[];
+    if(confirmedPax>0) summaryParts.push(`<span style="color:#3A6B20;font-weight:600">${confirmedPax} confirmado${confirmedPax>1?'s':''}</span>`);
+    if(pendingPax>0)   summaryParts.push(`<span style="color:#8B6914">${pendingPax} pendiente${pendingPax>1?'s':''}</span>`);
+    if(declinedPax>0)  summaryParts.push(`<span style="color:#8B2020">${declinedPax} declinó</span>`);
+    if(freeSeats>0)    summaryParts.push(`<span style="color:var(--muted)">${freeSeats} libre${freeSeats>1?'s':''}</span>`);
+
+    return `<div class="table-card">
+      <div class="table-card-head">
+        <span class="table-card-name">${escapeHTML(tbl.name)}</span>
+        <div style="display:flex;align-items:center;gap:6px">
+          <span class="table-card-stat">${confirmedPax}/${capacity}</span>
+          <button onclick="promptRemoveTable('${tbl.id}')" style="color:#C4958E;background:none;border:none;cursor:pointer;font-size:14px;padding:0 2px" title="Eliminar mesa"><i class="ti ti-trash"></i></button>
+        </div>
+      </div>
+      <div class="table-seats">${seats}</div>
+      <div class="table-summary">${summaryParts.join(' · ')}</div>
+      <div style="height:6px;background:#EDE5D8;margin:0 14px 12px;border-radius:3px;overflow:hidden">
+        <div style="height:100%;width:${pct}%;background:var(--accent);transition:width .4s;border-radius:3px"></div>
+      </div>
+    </div>`;
+  }).join('');
+}
+
+async function addTable(){
+  const name=document.getElementById('new-table-name').value.trim();
+  const capacity=parseInt(document.getElementById('new-table-capacity').value)||10;
+  if(!name){ showToast('Ingresa el nombre de la mesa','ti-alert-circle'); return; }
+  if(tables.find(t=>t.name===name)){ showToast('Ya existe una mesa con ese nombre','ti-alert-circle'); return; }
+  const id='t'+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+  try{
+    await saveData_table(id, {name, capacity});
+    document.getElementById('new-table-name').value='';
+    document.getElementById('new-table-capacity').value='10';
+    showToast('Mesa agregada','ti-armchair');
+  }catch(e){ console.error(e); showToast('Error al agregar mesa','ti-alert-circle'); }
+}
+
+function promptRemoveTable(id){
+  const overlay=document.getElementById('custom-confirm-modal');
+  const target=tables.find(t=>t.id===id); if(!target) return;
+  document.getElementById('confirm-title').textContent='¿Eliminar Mesa?';
+  document.getElementById('confirm-description').textContent=`¿Eliminar "${target.name}"? Los invitados asignados a esta mesa quedarán sin mesa.`;
+  overlay.classList.add('active');
+  document.getElementById('confirm-btn-cancel').onclick=()=>overlay.classList.remove('active');
+  document.getElementById('confirm-btn-action').onclick=async()=>{
+    overlay.classList.remove('active');
+    try{
+      await deleteData_table(id);
+      const affected = guests.filter(g=>g.table===target.name);
+      await Promise.all(affected.map(g=>saveData_guest(g.id, {table:''})));
+      showToast('Mesa eliminada','ti-trash');
+    }catch(e){ console.error(e); showToast('Error al eliminar mesa','ti-alert-circle'); }
+  };
+}
+
+/* ══════════════════════════════════════════════════════════
+   ESCÁNER QR
+══════════════════════════════════════════════════════════ */
+function toggleQRReader(force=null){
+  const c=document.getElementById('qr-scanner-container');
+  const vis=force!==null?!force:c.style.display==='block';
+  if(vis){ c.style.display='none'; if(html5QrcodeScanner){ html5QrcodeScanner.stop().then(()=>html5QrcodeScanner=null).catch(()=>{}); } }
+  else{ c.style.display='block'; startQRScanner(); }
+}
+
+function startQRScanner(){
+  if(html5QrcodeScanner) html5QrcodeScanner.clear();
+  html5QrcodeScanner=new Html5Qrcode('reader');
+  html5QrcodeScanner.start({facingMode:'environment'},{fps:10,qrbox:{width:250,height:250}},onScanSuccess,()=>{})
+    .catch(()=>{ showToast('No se pudo iniciar la cámara','ti-alert-circle'); document.getElementById('qr-scanner-container').style.display='none'; });
+}
+
+function onScanSuccess(txt){
+  if(html5QrcodeScanner) html5QrcodeScanner.pause(true);
+  try{ const d=JSON.parse(txt); if(d&&d.id){ openScanResultModal(d); return; } }catch(e){}
+  const m=guests.find(g=>g.id.toUpperCase()===txt.trim().toUpperCase());
+  if(m) openScanResultModal({id:m.id});
+  else{ showToast('Código no válido','ti-alert-triangle'); setTimeout(()=>{ if(html5QrcodeScanner) html5QrcodeScanner.resume(); },2000); }
+}
+
+function openScanResultModal(qrData){
+  const g=guests.find(x=>x.id===qrData.id);
+  if(!g){ showToast('Invitado no encontrado','ti-user-x'); setTimeout(()=>{ if(html5QrcodeScanner) html5QrcodeScanner.resume(); },2000); return; }
+  scannedGuestObj=g;
+  document.getElementById('scan-guest-name').textContent=g.name;
+  document.getElementById('scan-guest-table').textContent=g.table||'Sin Mesa';
+  document.getElementById('scan-guest-pax').textContent=g.status==='confirmed'?`${g.pax} pases confirmados`:`Sin confirmar (${g.allowedPasses} asignados)`;
+  if(g.dietary){ document.getElementById('scan-dietary-row').style.display='block'; document.getElementById('scan-guest-dietary').textContent=g.dietary; }
+  else document.getElementById('scan-dietary-row').style.display='none';
+  const badge=document.getElementById('scan-guest-badge');
+  const btn=document.getElementById('scan-action-btn');
+  if(g.status!=='confirmed'){ badge.style.cssText='padding:10px;border-radius:4px;font-weight:700;font-size:12px;margin-top:8px;background:#FEE2E2;color:#991B1B;display:flex;align-items:center;justify-content:center;gap:6px'; badge.innerHTML='<i class="ti ti-alert-triangle"></i> No ha confirmado asistencia'; btn.style.display='none'; }
+  else if(g.checkedIn){ badge.style.cssText='padding:10px;border-radius:4px;font-weight:700;font-size:12px;margin-top:8px;background:#FEF3C7;color:#92400E;display:flex;align-items:center;justify-content:center;gap:6px'; badge.innerHTML='<i class="ti ti-alert-circle"></i>¡Entrada ya registrada!'; btn.style.display='block'; btn.textContent='Volver a Registrar'; }
+  else{ badge.style.cssText='padding:10px;border-radius:4px;font-weight:700;font-size:12px;margin-top:8px;background:#DCFCE7;color:#166534;display:flex;align-items:center;justify-content:center;gap:6px'; badge.innerHTML='<i class="ti ti-circle-check"></i> Entrada válida'; btn.style.display='block'; btn.textContent='Confirmar Entrada'; }
+  document.getElementById('scan-result-modal').classList.add('active');
+}
+
+function closeScanModal(){ document.getElementById('scan-result-modal').classList.remove('active'); scannedGuestObj=null; setTimeout(()=>{ if(html5QrcodeScanner) html5QrcodeScanner.resume(); },1000); }
+
+async function executeScanCheckin(){
+  if(!scannedGuestObj) return;
+  try{
+    await saveData_guest(scannedGuestObj.id, {checkedIn:true});
+    showToast(`Entrada: ${scannedGuestObj.name}`,'ti-circle-check-filled');
+  }catch(e){ console.error(e); showToast('Error al registrar entrada','ti-alert-circle'); }
+  document.getElementById('scan-result-modal').classList.remove('active');
+  scannedGuestObj=null;
+  setTimeout(()=>{ if(html5QrcodeScanner) html5QrcodeScanner.resume(); },1000);
+}
+
+/* ══════════════════════════════════════════════════════════
+   EXPORTAR CSV
+══════════════════════════════════════════════════════════ */
+function exportToCSV(){
+  if(!guests.length){ showToast('No hay invitados para exportar','ti-alert-circle'); return; }
+  const h=['ID','Nombre','Mesa','Adultos','Niños','Pases Confirmados','Pases Asignados','Estado','Check-In','Restricciones'];
+  const rows=guests.map(g=>[g.id,g.name,g.table||'Sin Mesa',g.adults||0,g.kids||0,g.pax||0,g.allowedPasses||2,g.status,g.checkedIn?'SI':'NO',g.dietary||'']);
+  const csv='data:text/csv;charset=utf-8,\uFEFF'+[h.join(','),...rows.map(r=>r.map(v=>`"${v}"`).join(','))].join('\n');
+  const a=document.createElement('a'); a.href=encodeURI(csv); a.download='invitados_evento.csv'; document.body.appendChild(a); a.click(); document.body.removeChild(a);
+  showToast('Lista exportada','ti-file-spreadsheet');
+}
+
+/* ══════════════════════════════════════════════════════════
+   TOAST
+══════════════════════════════════════════════════════════ */
+function showToast(text,icon='ti-circle-check'){
+  document.getElementById('toast-text').textContent=text;
+  document.getElementById('toast-icon').className='ti '+icon;
+  const t=document.getElementById('toast'); t.classList.add('show'); setTimeout(()=>t.classList.remove('show'),3500);
+}
+
+setTimeout(()=>document.getElementById('pin-1').focus(), 300);
+</script>
+</body>
+</html>
